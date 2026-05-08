@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SSL Sentinel</title>
+<style>
+  :root {
+    --bg: #080c10;
+    --surface: #0d1117;
+    --surface2: #161b22;
+    --surface3: #1c2330;
+    --border: #21262d;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --ok: #3fb950;
+    --ok-dim: #1a3726;
+    --soon: #d29922;
+    --soon-dim: #341f00;
+    --warning: #f0883e;
+    --warning-dim: #3d1f00;
+    --critical: #f85149;
+    --critical-dim: #3c1011;
+    --expired: #b83030;
+    --expired-dim: #2d0a0a;
+    --accent: #58a6ff;
+    --accent-dim: #0d1f3c;
+    --scan: #58a6ff33;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(88,166,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(88,166,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .scan-line {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scan 4s linear infinite;
+    opacity: 0.4;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  @keyframes scan {
+    0% { top: 0; }
+    100% { top: 100vh; }
+  }
+
+  .container {
+    position: relative;
+    z-index: 2;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 32px 24px;
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 5px;
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+
+  .logo-area h1 {
+    font-size: 2.4rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    background: linear-gradient(135deg, #e6edf3 0%, #58a6ff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .logo-area .subtitle {
+    font-family: monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 6px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .btn {
+    font-family: monospace;
+    font-size: 0.78rem;
+    font-weight: 500;
+    padding: 10px 18px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-transform: uppercase;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #000;
+    font-weight: 700;
+  }
+
+  .btn-primary:hover { background: #79b8ff; border-color: #79b8ff; }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--muted);
+  }
+
+  .btn-ghost:hover { color: var(--text); border-color: var(--muted); background: var(--surface2); }
+
+  .btn-danger {
+    background: transparent;
+    color: var(--critical);
+    border-color: var(--critical-dim);
+    padding: 6px 10px;
+    font-size: 0.7rem;
+  }
+
+  .btn-danger:hover { background: var(--critical-dim); }
+
+  .btn-sm {
+    padding: 6px 12px;
+    font-size: 0.7rem;
+  }
+
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    border-radius: 10px 10px 0 0;
+  }
+
+  .stat-card.ok::before { background: var(--ok); }
+  .stat-card.soon::before { background: var(--soon); }
+  .stat-card.warning::before { background: var(--warning); }
+  .stat-card.critical::before { background: var(--critical); }
+  .stat-card.total::before { background: var(--accent); }
+
+  .stat-label {
+    font-family: monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 8px;
+  }
+
+  .stat-value {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .stat-card.ok .stat-value { color: var(--ok); }
+  .stat-card.soon .stat-value { color: var(--soon); }
+  .stat-card.warning .stat-value { color: var(--warning); }
+  .stat-card.critical .stat-value { color: var(--critical); }
+  .stat-card.total .stat-value { color: var(--accent); }
+
+  .add-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-bottom: 28px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .add-section label {
+    font-family: monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+  }
+
+  .input-group {
+    display: flex;
+    gap: 8px;
+    flex: 1;
+    flex-wrap: wrap;
+  }
+
+  input[type="text"], input[type="number"] {
+    font-family: monospace;
+    font-size: 0.85rem;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  input[type="text"] { flex: 1; min-width: 200px; }
+  input[type="number"] { width: 90px; }
+
+  input:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--muted); }
+
+  .table-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .table-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .table-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--muted);
+    font-family: monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .last-refresh {
+    font-family: monospace;
+    font-size: 0.68rem;
+    color: var(--muted);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  thead th {
+    font-family: monospace;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    padding: 12px 20px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+    white-space: nowrap;
+  }
+
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background 0.12s;
+  }
+
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: var(--surface2); }
+
+  td {
+    padding: 14px 20px;
+    font-size: 0.85rem;
+    vertical-align: middle;
+  }
+
+  .host-cell {
+    font-family: monospace;
+    font-weight: 500;
+    color: var(--accent);
+    font-size: 0.82rem;
+  }
+
+  .host-cell .port {
+    color: var(--muted);
+    font-size: 0.72rem;
+  }
+
+  .cn-cell {
+    font-family: monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .issuer-cell {
+    font-size: 0.78rem;
+    color: var(--muted);
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .date-cell {
+    font-family: monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .days-cell {
+    font-family: monospace;
+    font-weight: 700;
+    font-size: 1.1rem;
+    white-space: nowrap;
+  }
+
+  .days-cell.status-ok { color: var(--ok); }
+  .days-cell.status-soon { color: var(--soon); }
+  .days-cell.status-warning { color: var(--warning); }
+  .days-cell.status-critical { color: var(--critical); }
+  .days-cell.status-expired { color: var(--expired); }
+  .days-cell.status-error { color: var(--muted); }
+
+  .badge {
+    font-family: monospace;
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    display: inline-block;
+  }
+
+  .badge-ok { background: var(--ok-dim); color: var(--ok); }
+  .badge-soon { background: var(--soon-dim); color: var(--soon); }
+  .badge-warning { background: var(--warning-dim); color: var(--warning); }
+  .badge-critical { background: var(--critical-dim); color: var(--critical); }
+  .badge-expired { background: var(--expired-dim); color: var(--expired); }
+  .badge-error { background: var(--surface3); color: var(--muted); }
+
+  .actions-cell { white-space: nowrap; }
+
+  .error-row td { opacity: 0.7; }
+  .error-msg {
+    font-family: monospace;
+    font-size: 0.7rem;
+    color: var(--critical);
+    margin-top: 4px;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: 64px 24px;
+    color: var(--muted);
+  }
+
+  .empty-state .icon { font-size: 3rem; margin-bottom: 16px; }
+  .empty-state p { font-family: monospace; font-size: 0.8rem; }
+
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid transparent;
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    display: inline-block;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .notification-area {
+    position: fixed;
+    top: 20px; right: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 380px;
+  }
+
+  .notif {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-size: 0.82rem;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    animation: slideIn 0.25s ease;
+    cursor: pointer;
+    transition: opacity 0.3s;
+  }
+
+  .notif.critical { border-left-color: var(--critical); }
+  .notif.warning { border-left-color: var(--warning); }
+  .notif.soon { border-left-color: var(--soon); }
+
+  .notif-title {
+    font-weight: 700;
+    margin-bottom: 4px;
+    font-family: monospace;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .notif.critical .notif-title { color: var(--critical); }
+  .notif.warning .notif-title { color: var(--warning); }
+  .notif.soon .notif-title { color: var(--soon); }
+
+  .notif-body { color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+
+  @keyframes slideIn {
+    from { transform: translateX(100%); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+
+  .pulse {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    position: relative;
+    margin-right: 6px;
+  }
+
+  .pulse::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1px solid var(--ok);
+    animation: pulse 2s ease-out infinite;
+  }
+
+  @keyframes pulse {
+    0% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(2.5); opacity: 0; }
+  }
+
+  .bar-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 120px;
+  }
+
+  .bar-track {
+    flex: 1;
+    height: 4px;
+    background: var(--surface3);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.5s ease;
+  }
+
+  .bar-fill.ok { background: var(--ok); }
+  .bar-fill.soon { background: var(--soon); }
+  .bar-fill.warning { background: var(--warning); }
+  .bar-fill.critical { background: var(--critical); }
+  .bar-fill.expired { background: var(--expired); }
+
+  @media (max-width: 768px) {
+    .issuer-cell, .cn-cell, .date-cell { display: none; }
+    td, th { padding: 10px 12px; }
+  }
+
+  .filter-tabs {
+    display: flex;
+    gap: 4px;
+  }
+
+  .filter-tab {
+    font-family: monospace;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    transition: all 0.15s;
+  }
+
+  .filter-tab:hover { color: var(--text); background: var(--surface2); }
+
+  .filter-tab.active {
+    background: var(--surface3);
+    color: var(--text);
+    border-color: var(--accent);
+  }
+
+  .filter-tab.active.f-all { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+  .filter-tab.active.f-active { border-color: var(--ok); color: var(--ok); background: var(--ok-dim); }
+  .filter-tab.active.f-expiring { border-color: var(--warning); color: var(--warning); background: var(--warning-dim); }
+  .filter-tab.active.f-expired { border-color: var(--expired); color: var(--expired); background: var(--expired-dim); }
+  .filter-tab.active.f-error { border-color: var(--muted); color: var(--muted); background: var(--surface3); }
+
+  .menu-wrap { position: relative; }
+
+  .dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    min-width: 190px;
+    z-index: 100;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    display: none;
+  }
+
+  .dropdown.open { display: block; }
+
+  .dropdown-item {
+    font-family: monospace;
+    font-size: 0.75rem;
+    padding: 11px 16px;
+    cursor: pointer;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: background 0.1s;
+    border: none;
+    background: none;
+    width: 100%;
+    text-align: left;
+    letter-spacing: 0.04em;
+  }
+
+  .dropdown-item:hover { background: var(--surface3); }
+  .dropdown-divider { height: 1px; background: var(--border); margin: 4px 0; }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    z-index: 200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .modal-backdrop.open { display: flex; }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px;
+    width: 480px;
+    max-width: 95vw;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.6);
+  }
+
+  .modal-title {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .modal-sub {
+    font-family: monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-bottom: 20px;
+    line-height: 1.5;
+  }
+
+  .modal textarea {
+    width: 100%;
+    font-family: monospace;
+    font-size: 0.78rem;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    padding: 12px;
+    resize: vertical;
+    min-height: 150px;
+    outline: none;
+  }
+
+  .modal textarea:focus { border-color: var(--accent); }
+
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+    justify-content: flex-end;
+  }
+
+
+  .table-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+    flex-wrap: wrap;
+  }
+
+  .search-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 180px;
+  }
+
+  .search-icon {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: 0.8rem;
+    pointer-events: none;
+  }
+
+  .search-input {
+    width: 100%;
+    font-family: monospace;
+    font-size: 0.82rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    padding: 8px 32px 8px 32px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .search-input:focus { border-color: var(--accent); }
+  .search-input::placeholder { color: var(--muted); }
+
+  .search-clear {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 0.85rem;
+    padding: 2px 4px;
+    display: none;
+    line-height: 1;
+  }
+
+  .search-clear.visible { display: block; }
+  .search-clear:hover { color: var(--text); }
+
+  .results-count {
+    font-family: monospace;
+    font-size: 0.68rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .page-size-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .page-size-wrap label {
+    font-family: monospace;
+    font-size: 0.68rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .page-size-select {
+    font-family: monospace;
+    font-size: 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--text);
+    padding: 5px 8px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .page-info {
+    font-family: monospace;
+    font-size: 0.68rem;
+    color: var(--muted);
+  }
+
+  .page-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .page-btn {
+    font-family: monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    min-width: 32px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.12s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .page-btn:hover:not(:disabled) { color: var(--text); background: var(--surface2); border-color: var(--muted); }
+  .page-btn.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+  .page-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .page-btn.ellipsis { border-color: transparent; background: none; cursor: default; }
+  .page-btn.ellipsis:hover { color: var(--muted); background: none; border-color: transparent; }
+
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+<!-- <div class="scan-line"></div> -->
+<div class="notification-area" id="notifArea"></div>
+
+<div class="container">
+  <header>
+    <div class="logo-area">
+      <h1>SSL Sentinel</h1>
+      <div class="subtitle">Certificate Expiry Monitor &mdash; v1.0-20260508</div>
+    </div>
+    <div class="header-actions">
+      <span class="last-refresh" id="lastRefresh"></span>
+      <button class="btn btn-ghost" id="refreshBtn" onclick="refreshAll()">
+        <span id="refreshIcon">↻</span> Refresh All
+      </button>
+      <div class="menu-wrap">
+        <button class="btn btn-ghost" onclick="toggleMenu(event)">⋮ Menu</button>
+        <div class="dropdown" id="mainMenu">
+          <button class="dropdown-item" onclick="exportCSV()">📥 Export as CSV</button>
+          <button class="dropdown-item" onclick="exportJSON()">📦 Export as JSON</button>
+          <div class="dropdown-divider"></div>
+          <button class="dropdown-item" onclick="openImport()">📤 Import Domains</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="stats-bar" id="statsBar">
+    <div class="stat-card total">
+      <div class="stat-label">Total Domains</div>
+      <div class="stat-value" id="statTotal">—</div>
+    </div>
+    <div class="stat-card ok">
+      <div class="stat-label">Healthy</div>
+      <div class="stat-value" id="statOk">—</div>
+    </div>
+    <div class="stat-card soon">
+      <div class="stat-label">≤ 7 Days</div>
+      <div class="stat-value" id="statSoon">—</div>
+    </div>
+    <div class="stat-card warning">
+      <div class="stat-label">≤ 3 Days</div>
+      <div class="stat-value" id="statWarning">—</div>
+    </div>
+    <div class="stat-card critical">
+      <div class="stat-label">Critical / Expired</div>
+      <div class="stat-value" id="statCritical">—</div>
+    </div>
+  </div>
+
+  <div class="add-section">
+    <label>Add Domain</label>
+    <div class="input-group">
+      <input type="text" id="hostInput" placeholder="example.com" autocomplete="off" spellcheck="false"
+        onkeydown="if(event.key==='Enter') addDomain()">
+      <input type="number" id="portInput" placeholder="443" value="443" min="1" max="65535"
+        onkeydown="if(event.key==='Enter') addDomain()">
+      <button class="btn btn-primary" onclick="addDomain()" id="addBtn">
+        + Add &amp; Check
+      </button>
+    </div>
+  </div>
+
+  <div class="table-section">
+    <div class="table-header">
+      <span class="table-title">
+        <span class="pulse" id="livePulse"></span>
+        Monitored Certificates
+      </span>
+      <div class="filter-tabs">
+        <button class="filter-tab f-all active" onclick="setFilter('all', this)">All</button>
+        <button class="filter-tab f-active" onclick="setFilter('active', this)">Active</button>
+        <button class="filter-tab f-expiring" onclick="setFilter('expiring', this)">Expiring</button>
+        <button class="filter-tab f-expired" onclick="setFilter('expired', this)">Expired</button>
+        <button class="filter-tab f-error" onclick="setFilter('error', this)">Error</button>
+      </div>
+      <span class="last-refresh" id="tableRefresh"></span>
+    </div>
+    <div class="table-toolbar">
+      <div class="search-wrap">
+        <!-- <span class="search-icon">🔍</span> -->
+        <input class="search-input" id="searchInput" type="text" placeholder="Search domains, CN, issuer…"
+          oninput="onSearch()" autocomplete="off" spellcheck="false">
+        <button class="search-clear" id="searchClear" onclick="clearSearch()">✕</button>
+      </div>
+      <span class="results-count" id="resultsCount"></span>
+      <div class="page-size-wrap">
+        <label>Per page</label>
+        <select class="page-size-select" id="pageSizeSelect" onchange="onPageSizeChange()">
+          <option value="10">10</option>
+          <option value="25" selected>25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </div>
+    </div>
+    <div id="tableWrap">
+      <div class="empty-state">
+        <div class="icon">🔒</div>
+        <p>No domains monitored yet. Add a domain above to get started.</p>
+      </div>
+    </div>
+    <div class="pagination" id="paginationBar" style="display:none">
+      <span class="page-info" id="pageInfo"></span>
+      <div class="page-controls" id="pageControls"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="importModal" onclick="closeImportOnBackdrop(event)">
+  <div class="modal">
+    <div class="modal-title">Import Domains</div>
+    <div class="modal-sub">One domain per line. Optionally specify port with a colon.<br>Examples: <code>example.com</code> &nbsp;or&nbsp; <code>example.com:8443</code></div>
+    <textarea id="importText" placeholder="example.com&#10;api.example.com:8443&#10;another.io"></textarea>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeImport()">Cancel</button>
+      <button class="btn btn-primary" onclick="doImport()">Import &amp; Check</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let domains = [];
+let notifShown = new Set();
+let activeFilter = 'all';
+let currentPage = 1;
+let pageSize = 25;
+let searchQuery = '';
+
+function fmtDate(iso) {
+  if (!iso || iso.startsWith('0001')) return '—';
+  try {
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  } catch { return '—'; }
+}
+
+function fmtTime(iso) {
+  if (!iso || iso.startsWith('0001')) return '—';
+  try {
+    const d = new Date(iso);
+    const now = new Date();
+    const diff = now - d;
+    if (diff < 60000) return 'just now';
+    if (diff < 3600000) return Math.floor(diff/60000) + 'm ago';
+    if (diff < 86400000) return Math.floor(diff/3600000) + 'h ago';
+    return d.toLocaleDateString();
+  } catch { return '—'; }
+}
+
+function statusBadge(status) {
+  const labels = { ok: 'OK', soon: '7d', warning: '3d', critical: '1d', expired: 'EXPIRED', error: 'ERR' };
+  return `<span class="badge badge-${status}">${labels[status] || status}</span>`;
+}
+
+function daysBar(days, status) {
+  if (status === 'error' || status === 'expired') return '';
+  const max = 90;
+  const pct = Math.min(100, Math.max(0, (days / max) * 100));
+  return `<div class="bar-track"><div class="bar-fill ${status}" style="width:${pct}%"></div></div>`;
+}
+
+function filteredDomains() {
+  let list = domains;
+  if (activeFilter === 'active')   list = list.filter(d => d.status === 'ok');
+  else if (activeFilter === 'expiring') list = list.filter(d => ['soon','warning','critical'].includes(d.status));
+  else if (activeFilter === 'expired') list = list.filter(d => d.status === 'expired');
+  else if (activeFilter === 'error')   list = list.filter(d => d.status === 'error');
+
+  if (searchQuery) {
+    const q = searchQuery.toLowerCase();
+    list = list.filter(d =>
+      d.host.toLowerCase().includes(q) ||
+      (d.common_name || '').toLowerCase().includes(q) ||
+      (d.issuer || '').toLowerCase().includes(q)
+    );
+  }
+  return list;
+}
+
+function setFilter(f, el) {
+  activeFilter = f;
+  currentPage = 1;
+  document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  renderTable();
+}
+
+function onSearch() {
+  searchQuery = document.getElementById('searchInput').value.trim();
+  document.getElementById('searchClear').classList.toggle('visible', searchQuery.length > 0);
+  currentPage = 1;
+  renderTable();
+}
+
+function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  searchQuery = '';
+  document.getElementById('searchClear').classList.remove('visible');
+  currentPage = 1;
+  renderTable();
+}
+
+function onPageSizeChange() {
+  pageSize = parseInt(document.getElementById('pageSizeSelect').value);
+  currentPage = 1;
+  renderTable();
+}
+
+function goToPage(p) {
+  currentPage = p;
+  renderTable();
+  document.querySelector('.table-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderPagination(total, filtered) {
+  const totalPages = Math.max(1, Math.ceil(filtered / pageSize));
+  const bar = document.getElementById('paginationBar');
+  const info = document.getElementById('pageInfo');
+  const controls = document.getElementById('pageControls');
+
+  if (filtered === 0) { bar.style.display = 'none'; return; }
+  bar.style.display = 'flex';
+
+  const start = (currentPage - 1) * pageSize + 1;
+  const end   = Math.min(currentPage * pageSize, filtered);
+  const filterNote = filtered < total ? ` (filtered from ${total})` : '';
+  info.textContent = `Showing ${start}–${end} of ${filtered}${filterNote}`;
+
+  let btns = '';
+  btns += `<button class="page-btn" onclick="goToPage(${currentPage-1})" ${currentPage===1?'disabled':''}>‹</button>`;
+
+  const pages = [];
+  for (let i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || (i >= currentPage-2 && i <= currentPage+2)) {
+      pages.push(i);
+    } else if (pages[pages.length-1] !== '…') {
+      pages.push('…');
+    }
+  }
+
+  for (const p of pages) {
+    if (p === '…') {
+      btns += `<button class="page-btn ellipsis" disabled>…</button>`;
+    } else {
+      btns += `<button class="page-btn${p===currentPage?' active':''}" onclick="goToPage(${p})">${p}</button>`;
+    }
+  }
+
+  btns += `<button class="page-btn" onclick="goToPage(${currentPage+1})" ${currentPage===totalPages?'disabled':''}>›</button>`;
+  controls.innerHTML = btns;
+}
+
+function renderTable() {
+  const wrap = document.getElementById('tableWrap');
+  const list = filteredDomains();
+  const count = document.getElementById('resultsCount');
+  if (!domains.length) {
+    wrap.innerHTML = `<div class="empty-state"><div class="icon">🔒</div><p>No domains monitored yet. Add a domain above to get started.</p></div>`;
+    count.textContent = '';
+    document.getElementById('paginationBar').style.display = 'none';
+    updateStats();
+    return;
+  }
+  if (!list.length) {
+    wrap.innerHTML = `<div class="empty-state"><div class="icon">🔍</div><p>No domains match your search or filter.</p></div>`;
+    count.textContent = '0 results';
+    document.getElementById('paginationBar').style.display = 'none';
+    updateStats();
+    return;
+  }
+
+  count.textContent = list.length + ' result' + (list.length !== 1 ? 's' : '');
+
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+  if (currentPage > totalPages) currentPage = totalPages;
+
+  const start = (currentPage - 1) * pageSize;
+  const page  = list.slice(start, start + pageSize);
+
+  let h = `<table>
+    <thead><tr>
+      <th>Host</th>
+      <th>Common Name</th>
+      <th>Issuer</th>
+      <th>Valid Until</th>
+      <th>Days Left</th>
+      <th>Status</th>
+      <th>Checked</th>
+      <th></th>
+    </tr></thead><tbody>`;
+
+  for (const d of page) {
+    const st = d.status || 'error';
+    h += `<tr class="${st === 'error' ? 'error-row' : ''}">
+      <td class="host-cell">${escHtml(d.host)}<br><span class="port">:${d.port}</span></td>
+      <td class="cn-cell">${escHtml(d.common_name || '—')}</td>
+      <td class="issuer-cell" title="${escHtml(d.issuer || '')}">${escHtml(d.issuer || '—')}</td>
+      <td class="date-cell">${fmtDate(d.not_after)}${d.error ? `<div class="error-msg" title="${escHtml(d.error)}">${escHtml(d.error.substring(0,60))}</div>` : ''}</td>
+      <td class="days-cell status-${st}">
+        <div class="bar-container">
+          ${daysBar(d.days_left, st)}
+          <span>${st === 'error' ? '—' : st === 'expired' ? Math.abs(d.days_left) + 'd expired' : d.days_left + 'd'}</span>
+        </div>
+      </td>
+      <td>${statusBadge(st)}</td>
+      <td class="date-cell">${fmtTime(d.last_checked)}</td>
+      <td class="actions-cell">
+        <button class="btn btn-ghost btn-sm" onclick="refreshOne(${d.id})" title="Re-check">↻</button>
+        <button class="btn btn-danger" onclick="deleteDomain(${d.id})" title="Remove">✕</button>
+      </td>
+    </tr>`;
+  }
+
+  h += '</tbody></table>';
+  wrap.innerHTML = h;
+  renderPagination(domains.length, list.length);
+  updateStats();
+  checkNotifications();
+}
+
+function updateStats() {
+  document.getElementById('statTotal').textContent = domains.length;
+  document.getElementById('statOk').textContent = domains.filter(d => d.status === 'ok').length;
+  document.getElementById('statSoon').textContent = domains.filter(d => d.status === 'soon').length;
+  document.getElementById('statWarning').textContent = domains.filter(d => d.status === 'warning').length;
+  document.getElementById('statCritical').textContent = domains.filter(d => d.status === 'critical' || d.status === 'expired' || d.status === 'error').length;
+}
+
+function checkNotifications() {
+  const urgent = domains.filter(d => ['critical', 'warning', 'soon', 'expired'].includes(d.status));
+  for (const d of urgent) {
+    const key = `${d.id}-${d.status}-${d.days_left}`;
+    if (notifShown.has(key)) continue;
+    notifShown.add(key);
+
+    let title, body;
+    if (d.status === 'critical') {
+      title = '🚨 Critical: Expires in ≤1 day';
+      body = `${d.host} cert expires on ${fmtDate(d.not_after)}`;
+    } else if (d.status === 'warning') {
+      title = '⚠️ Warning: Expires in ≤3 days';
+      body = `${d.host} cert expires on ${fmtDate(d.not_after)}`;
+    } else if (d.status === 'soon') {
+      title = '⏰ Notice: Expires in ≤7 days';
+      body = `${d.host} cert expires on ${fmtDate(d.not_after)}`;
+    } else if (d.status === 'expired') {
+      title = '💀 Expired!';
+      body = `${d.host} certificate has already expired`;
+    }
+
+    showNotif(d.status, title, body);
+
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body, icon: '' });
+    }
+  }
+}
+
+function showNotif(type, title, body) {
+  const area = document.getElementById('notifArea');
+  const el = document.createElement('div');
+  el.className = `notif ${type}`;
+  el.innerHTML = `<div class="notif-title">${title}</div><div class="notif-body">${body}</div>`;
+  el.onclick = () => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); };
+  area.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 8000);
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+async function loadDomains() {
+  const res = await fetch('/api/domains');
+  domains = await res.json();
+  renderTable();
+  document.getElementById('tableRefresh').textContent = 'Updated ' + fmtTime(new Date().toISOString());
+}
+
+async function addDomain() {
+  const host = document.getElementById('hostInput').value.trim();
+  const port = parseInt(document.getElementById('portInput').value) || 443;
+  if (!host) { document.getElementById('hostInput').focus(); return; }
+
+  const btn = document.getElementById('addBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Checking...';
+
+  try {
+    const res = await fetch('/api/domains', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ host, port })
+    });
+    if (!res.ok) throw new Error(await res.text());
+    document.getElementById('hostInput').value = '';
+    await loadDomains();
+  } catch (e) {
+    showNotif('critical', 'Error', e.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '+ Add &amp; Check';
+  }
+}
+
+async function deleteDomain(id) {
+  await fetch('/api/domains', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id })
+  });
+  await loadDomains();
+}
+
+async function refreshAll() {
+  const btn = document.getElementById('refreshBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Refreshing...';
+  try {
+    const res = await fetch('/api/refresh', { method: 'POST' });
+    domains = await res.json();
+    renderTable();
+    document.getElementById('tableRefresh').textContent = 'Updated just now';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '↻ Refresh All';
+  }
+}
+
+async function refreshOne(id) {
+  const res = await fetch('/api/refresh-one', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id })
+  });
+  await loadDomains();
+}
+
+if (Notification.permission === 'default') {
+  Notification.requestPermission();
+}
+
+function toggleMenu(e) {
+  e.stopPropagation();
+  document.getElementById('mainMenu').classList.toggle('open');
+}
+
+document.addEventListener('click', () => {
+  document.getElementById('mainMenu').classList.remove('open');
+});
+
+function exportCSV() {
+  document.getElementById('mainMenu').classList.remove('open');
+  const rows = [['host','port','common_name','issuer','not_after','days_left','status']];
+  for (const d of domains) {
+    rows.push([d.host, d.port, d.common_name||'', d.issuer||'', d.not_after||'', d.days_left, d.status]);
+  }
+  const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(',')).join('\n');
+  dlFile('ssl-monitor-export.csv', csv, 'text/csv');
+}
+
+function exportJSON() {
+  document.getElementById('mainMenu').classList.remove('open');
+  const out = domains.map(d => ({ host: d.host, port: d.port }));
+  dlFile('ssl-monitor-export.json', JSON.stringify(out, null, 2), 'application/json');
+}
+
+function dlFile(name, content, mime) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+  a.download = name;
+  a.click();
+}
+
+function openImport() {
+  document.getElementById('mainMenu').classList.remove('open');
+  document.getElementById('importText').value = '';
+  document.getElementById('importModal').classList.add('open');
+}
+
+function closeImport() {
+  document.getElementById('importModal').classList.remove('open');
+}
+
+function closeImportOnBackdrop(e) {
+  if (e.target === document.getElementById('importModal')) closeImport();
+}
+
+async function doImport() {
+  const lines = document.getElementById('importText').value
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => l && !l.startsWith('#'));
+
+  if (!lines.length) return;
+  closeImport();
+
+  for (const line of lines) {
+    const [host, portStr] = line.split(':');
+    const port = parseInt(portStr) || 443;
+    if (!host) continue;
+    try {
+      await fetch('/api/domains', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host: host.trim(), port })
+      });
+    } catch (e) { console.error('Import failed for', host, e); }
+  }
+  await loadDomains();
+}
+
+async function autoRefresh() {
+  console.log("refresh...");
+  try {
+    const res = await fetch('/api/refresh', { method: 'POST' });
+    domains = await res.json();
+    renderTable();
+    document.getElementById('tableRefresh').textContent = 'Updated just now';
+  } catch (e) {
+    console.error('Auto-refresh failed:', e);
+  }
+}
+
+loadDomains();
+setInterval(autoRefresh, 60000);
+</script>
+</body>
+</html>
