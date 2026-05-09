@@ -30,6 +30,7 @@ type Domain struct {
 	DaysLeft    int       `json:"days_left"`
 	Status      string    `json:"status"`
 	LastChecked time.Time `json:"last_checked"`
+	ResolvedIPs string    `json:"resolved_ips"`
 	Error       string    `json:"error"`
 }
 
@@ -63,16 +64,22 @@ func initDB() {
 		status TEXT,
 		last_checked DATETIME,
 		error TEXT,
+		resolved_ips TEXT,
 		UNIQUE(host, port)
 	)`)
 	if err != nil {
 		log.Fatal(err)
 	}
+	// migrate existing DBs
+	db.Exec(`ALTER TABLE domains ADD COLUMN resolved_ips TEXT`)
 }
 
 func checkSSL(host string, port int) Domain {
 	d := Domain{Host: host, Port: port, LastChecked: time.Now()}
 
+	if addrs, err := net.LookupHost(host); err == nil {
+		d.ResolvedIPs = strings.Join(addrs, ", ")
+	}
 	addr := fmt.Sprintf("%s:%d", host, port)
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	conn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{
@@ -129,8 +136,8 @@ func checkSSL(host string, port int) Domain {
 }
 
 func upsertDomain(d Domain) error {
-	_, err := db.Exec(`INSERT INTO domains (host, port, common_name, issuer, not_before, not_after, days_left, status, last_checked, error)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := db.Exec(`INSERT INTO domains (host, port, common_name, issuer, not_before, not_after, days_left, status, last_checked, error, resolved_ips)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(host, port) DO UPDATE SET
 			common_name=excluded.common_name,
 			issuer=excluded.issuer,
@@ -139,17 +146,18 @@ func upsertDomain(d Domain) error {
 			days_left=excluded.days_left,
 			status=excluded.status,
 			last_checked=excluded.last_checked,
-			error=excluded.error`,
+			error=excluded.error,
+			resolved_ips=excluded.resolved_ips`,
 		d.Host, d.Port, d.CommonName, d.Issuer,
 		d.NotBefore, d.NotAfter, d.DaysLeft, d.Status,
-		d.LastChecked, d.Error)
+		d.LastChecked, d.Error, d.ResolvedIPs)
 	return err
 }
 
 func getDomains() ([]Domain, error) {
 	rows, err := db.Query(`SELECT id, host, port, COALESCE(common_name,''), COALESCE(issuer,''),
 		COALESCE(not_before, ''), COALESCE(not_after, ''), COALESCE(days_left,0),
-		COALESCE(status,''), COALESCE(last_checked,''), COALESCE(error,'')
+		COALESCE(status,''), COALESCE(last_checked,''), COALESCE(error,''), COALESCE(resolved_ips,'')
 		FROM domains ORDER BY days_left ASC`)
 	if err != nil {
 		return nil, err
@@ -161,7 +169,7 @@ func getDomains() ([]Domain, error) {
 		var d Domain
 		var notBefore, notAfter, lastChecked string
 		err := rows.Scan(&d.ID, &d.Host, &d.Port, &d.CommonName, &d.Issuer,
-			&notBefore, &notAfter, &d.DaysLeft, &d.Status, &lastChecked, &d.Error)
+			&notBefore, &notAfter, &d.DaysLeft, &d.Status, &lastChecked, &d.Error, &d.ResolvedIPs)
 		if err != nil {
 			continue
 		}

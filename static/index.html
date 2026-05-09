@@ -516,8 +516,26 @@
   .bar-fill.critical { background: var(--critical); }
   .bar-fill.expired { background: var(--expired); }
 
+  .ip-cell {
+    font-family: monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    max-width: 160px;
+  }
+
+  .ip-pill {
+    display: inline-block;
+    background: var(--surface3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 6px;
+    margin: 1px 2px 1px 0;
+    font-size: 0.68rem;
+    white-space: nowrap;
+  }
+
   @media (max-width: 768px) {
-    .issuer-cell, .cn-cell, .date-cell { display: none; }
+    .issuer-cell, .cn-cell, .date-cell, .ip-cell { display: none; }
     td, th { padding: 10px 12px; }
   }
 
@@ -840,9 +858,17 @@
       <div class="stat-label">≤ 3 Days</div>
       <div class="stat-value" id="statWarning">—</div>
     </div>
-    <div class="stat-card critical">
-      <div class="stat-label">Critical / Expired</div>
+    <div class="stat-card warning">
+      <div class="stat-label">Critical ≤ 1 day</div>
       <div class="stat-value" id="statCritical">—</div>
+    </div>
+    <div class="stat-card critical">
+      <div class="stat-label">Expired</div>
+      <div class="stat-value" id="statExpired">—</div>
+    </div>
+    <div class="stat-card critical">
+      <div class="stat-label">Error</div>
+      <div class="stat-value" id="statError">—</div>
     </div>
   </div>
 
@@ -867,8 +893,8 @@
       </span>
       <div class="filter-tabs">
         <button class="filter-tab f-all active" onclick="setFilter('all', this)">All</button>
-        <button class="filter-tab f-active" onclick="setFilter('active', this)">Active</button>
-        <button class="filter-tab f-expiring" onclick="setFilter('expiring', this)">Expiring</button>
+        <button class="filter-tab f-active" onclick="setFilter('active', this)">Healthy</button>
+        <button class="filter-tab f-expiring" onclick="setFilter('expiring', this)">Expiring (1-7 days)</button>
         <button class="filter-tab f-expired" onclick="setFilter('expired', this)">Expired</button>
         <button class="filter-tab f-error" onclick="setFilter('error', this)">Error</button>
       </div>
@@ -969,6 +995,7 @@ function filteredDomains() {
     const q = searchQuery.toLowerCase();
     list = list.filter(d =>
       d.host.toLowerCase().includes(q) ||
+      (d.resolved_ips || '').toLowerCase().includes(q) ||
       (d.common_name || '').toLowerCase().includes(q) ||
       (d.issuer || '').toLowerCase().includes(q)
     );
@@ -1079,6 +1106,7 @@ function renderTable() {
   let h = `<table>
     <thead><tr>
       <th>Host</th>
+      <th>Resolved IPs</th>
       <th>Common Name</th>
       <th>Issuer</th>
       <th>Valid Until</th>
@@ -1092,6 +1120,7 @@ function renderTable() {
     const st = d.status || 'error';
     h += `<tr class="${st === 'error' ? 'error-row' : ''}">
       <td class="host-cell">${escHtml(d.host)}<br><span class="port">:${d.port}</span></td>
+      <td class="ip-cell">${renderIPs(d.resolved_ips)}</td>
       <td class="cn-cell">${escHtml(d.common_name || '—')}</td>
       <td class="issuer-cell" title="${escHtml(d.issuer || '')}">${escHtml(d.issuer || '—')}</td>
       <td class="date-cell">${fmtDate(d.not_after)}${d.error ? `<div class="error-msg" title="${escHtml(d.error)}">${escHtml(d.error.substring(0,60))}</div>` : ''}</td>
@@ -1122,7 +1151,9 @@ function updateStats() {
   document.getElementById('statOk').textContent = domains.filter(d => d.status === 'ok').length;
   document.getElementById('statSoon').textContent = domains.filter(d => d.status === 'soon').length;
   document.getElementById('statWarning').textContent = domains.filter(d => d.status === 'warning').length;
-  document.getElementById('statCritical').textContent = domains.filter(d => d.status === 'critical' || d.status === 'expired' || d.status === 'error').length;
+  document.getElementById('statCritical').textContent = domains.filter(d => d.status === 'critical').length;
+  document.getElementById('statExpired').textContent = domains.filter(d => d.status === 'expired').length;
+  document.getElementById('statError').textContent = domains.filter(d => d.status === 'error').length;
 }
 
 function checkNotifications() {
@@ -1163,6 +1194,12 @@ function showNotif(type, title, body) {
   el.onclick = () => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); };
   area.appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 8000);
+}
+
+function renderIPs(ips) {
+  if (!ips) return '<span style="color:var(--muted)">—</span>';
+  return ips.split(',').map(ip => ip.trim()).filter(Boolean)
+    .map(ip => `<span class="ip-pill">${escHtml(ip)}</span>`).join('');
 }
 
 function escHtml(s) {
@@ -1250,9 +1287,9 @@ document.addEventListener('click', () => {
 
 function exportCSV() {
   document.getElementById('mainMenu').classList.remove('open');
-  const rows = [['host','port','common_name','issuer','not_after','days_left','status']];
+  const rows = [['host','port','resolved_ips','common_name','issuer','not_after','days_left','status']];
   for (const d of domains) {
-    rows.push([d.host, d.port, d.common_name||'', d.issuer||'', d.not_after||'', d.days_left, d.status]);
+    rows.push([d.host, d.port, d.resolved_ips||'', d.common_name||'', d.issuer||'', d.not_after||'', d.days_left, d.status]);
   }
   const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(',')).join('\n');
   dlFile('ssl-monitor-export.csv', csv, 'text/csv');
@@ -1260,7 +1297,7 @@ function exportCSV() {
 
 function exportJSON() {
   document.getElementById('mainMenu').classList.remove('open');
-  const out = domains.map(d => ({ host: d.host, port: d.port }));
+  const out = domains.map(d => ({ host: d.host, port: d.port, resolved_ips: d.resolved_ips || '' }));
   dlFile('ssl-monitor-export.json', JSON.stringify(out, null, 2), 'application/json');
 }
 
